@@ -35,7 +35,7 @@ Keep the repository as a git clone instead of copying the scripts into your dotf
 ```toml
 [".local/share/ssh-picker"]
     type = "git-repo"
-    url = "git@github.com:you/ssh-picker.git"
+    url = "git@github.com:dbauer23/ssh-picker.git"
     refreshPeriod = "168h"
 ```
 Then source the script from the clone in your startup file. Guard the `source` so shells still start before the first `chezmoi apply`:
