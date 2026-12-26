@@ -255,6 +255,13 @@ _sshp_list_hosts() {
 
 # Only interactive shells install the widget and key bindings.
 [[ $- == *i* ]] || return 0
+
+# READLINE_LINE and READLINE_POINT require Bash 4.0 or newer.
+if [[ ${BASH_VERSINFO[0]:-0} -lt 4 ]]; then
+  _sshp_warn "Bash 4.0 or newer is required; on macOS use Zsh or install a newer Bash"
+  return 0
+fi
+
 _sshp_load_config
 
 fzf_ssh_widget() {
