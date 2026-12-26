@@ -3,157 +3,19 @@
 # the user's dotfiles. Helpers are defined before the interactive guard so tests
 # can source this file without installing widgets or bindings.
 
-_sshp_warn() {
-  print -u2 -r -- "ssh-picker: $*"
-}
-
-_sshp_valid_activation_key() {
-  case $1 in
-    ctrl-[abcdefghijklmnopqrstuvwxyz]) ;;
-    *) return 1 ;;
-  esac
-  case $1 in
-    # Reserved by the terminal, shell, or Bash's internal widget binding.
-    ctrl-c|ctrl-d|ctrl-h|ctrl-i|ctrl-j|ctrl-m|ctrl-q|ctrl-s|ctrl-x|ctrl-z) return 1 ;;
-  esac
-  return 0
-}
-
-_sshp_valid_action_key() {
-  case $1 in
-    tab) return 0 ;;
-    ctrl-[abcdefghijklmnopqrstuvwxyz]) ;;
-    *) return 1 ;;
-  esac
-  case $1 in
-    # Reserved by fzf or equivalent to tab/enter.
-    ctrl-c|ctrl-g|ctrl-i|ctrl-j|ctrl-m) return 1 ;;
-  esac
-  return 0
-}
-
-_sshp_reset_config_defaults() {
-  _SSHP_EDITOR='vim'
-  _SSHP_CONFIG_DIR="$HOME/.ssh/config.d"
-  _SSHP_METADATA_FORMATTER='jq -C .'
-  _SSHP_ACTIVATION='ctrl-o'
-  _SSHP_EDIT_COMMAND='tab'
-  _SSHP_EDIT_CONFIG='ctrl-e'
-  _SSHP_SPLIT_SIDE_BY_SIDE='ctrl-s'
-  _SSHP_SPLIT_BELOW='ctrl-x'
-  _SSHP_COPY_HOSTNAME='ctrl-y'
-  _SSHP_SSH_G_FIELDS='hostname user port proxyjump'
-}
-
-_sshp_action_bindings_unique() {
-  local seen= key
-  for key in "$_SSHP_EDIT_COMMAND" "$_SSHP_EDIT_CONFIG" "$_SSHP_SPLIT_SIDE_BY_SIDE" "$_SSHP_SPLIT_BELOW" "$_SSHP_COPY_HOSTNAME"; do
-    case "|$seen|" in
-      *"|$key|"*) return 1 ;;
-    esac
-    seen="$seen|$key"
-  done
-  return 0
-}
-
-_sshp_has_control_char() {
-  case $1 in
-    *[[:cntrl:]]*) return 0 ;;
-  esac
-  return 1
-}
-
-_sshp_load_binding() {
-  local var=$1 target=$2 default=$3 validator=$4 value
-
-  value=${(P)var-}
-  [[ -n $value ]] || return 0
-  if _sshp_has_control_char "$value"; then
-    _sshp_warn "invalid $var: control characters are not allowed; using $default"
-    return 0
-  fi
-  if ! "$validator" "$value"; then
-    _sshp_warn "invalid $var value; using $default"
-    return 0
-  fi
-  typeset -g "$target=$value"
-}
-
-_sshp_load_ssh_g_fields() {
-  local raw=${SSH_PICKER_SSH_G_FIELDS-}
-  local cleaned field result=()
-
-  [[ $raw == *[![:space:]]* ]] || return 0
-  if _sshp_has_control_char "$raw"; then
-    _sshp_warn "invalid SSH_PICKER_SSH_G_FIELDS: control characters are not allowed; using $_SSHP_SSH_G_FIELDS"
-    return 0
-  fi
-  cleaned=${raw//,/ }
-  setopt localoptions noglob
-  set -- ${=cleaned}
-  if [[ $# -eq 0 ]]; then
-    _sshp_warn "invalid SSH_PICKER_SSH_G_FIELDS value; using $_SSHP_SSH_G_FIELDS"
-    return 0
-  fi
-  for field in "$@"; do
-    case $field in
-      ''|[!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789]*)
-        _sshp_warn "invalid SSH_PICKER_SSH_G_FIELDS value; using $_SSHP_SSH_G_FIELDS"
-        return 0
-        ;;
-    esac
-    result+=("$field")
-  done
-  _SSHP_SSH_G_FIELDS="${result[*]}"
-}
-
-# Load settings from optional SSH_PICKER_* variables set by the user's dotfiles.
-_sshp_load_config() {
-  local editor config_dir formatter
-
-  _sshp_reset_config_defaults
-
-  editor=${SSH_PICKER_EDITOR-}
-  if [[ -n $editor ]]; then
-    case $editor in
-      *[![:space:]]*)
-        if _sshp_has_control_char "$editor"; then
-          _sshp_warn "invalid SSH_PICKER_EDITOR: control characters are not allowed; using $_SSHP_EDITOR"
-        else
-          _SSHP_EDITOR=$editor
-        fi
-        ;;
-    esac
-  fi
-
-  config_dir=${SSH_PICKER_CONFIG_DIR-}
-  if [[ -d $config_dir ]]; then
-    _SSHP_CONFIG_DIR=$config_dir
-  fi
-
-  formatter=${SSH_PICKER_METADATA_FORMATTER-}
-  if [[ $formatter == *[![:space:]]* ]]; then
-    _SSHP_METADATA_FORMATTER=$formatter
-  fi
-
-  _sshp_load_ssh_g_fields
-
-  _sshp_load_binding SSH_PICKER_ACTIVATION_KEY _SSHP_ACTIVATION ctrl-o _sshp_valid_activation_key
-  _sshp_load_binding SSH_PICKER_EDIT_COMMAND _SSHP_EDIT_COMMAND tab _sshp_valid_action_key
-  _sshp_load_binding SSH_PICKER_EDIT_CONFIG _SSHP_EDIT_CONFIG ctrl-e _sshp_valid_action_key
-  _sshp_load_binding SSH_PICKER_SPLIT_SIDE_BY_SIDE _SSHP_SPLIT_SIDE_BY_SIDE ctrl-s _sshp_valid_action_key
-  _sshp_load_binding SSH_PICKER_SPLIT_BELOW _SSHP_SPLIT_BELOW ctrl-x _sshp_valid_action_key
-  _sshp_load_binding SSH_PICKER_COPY_HOSTNAME _SSHP_COPY_HOSTNAME ctrl-y _sshp_valid_action_key
-
-  if ! _sshp_action_bindings_unique; then
-    _sshp_warn "duplicate fzf action keys in SSH_PICKER_* settings; using default action bindings"
-    _SSHP_EDIT_COMMAND='tab'
-    _SSHP_EDIT_CONFIG='ctrl-e'
-    _SSHP_SPLIT_SIDE_BY_SIDE='ctrl-s'
-    _SSHP_SPLIT_BELOW='ctrl-x'
-    _SSHP_COPY_HOSTNAME='ctrl-y'
-  fi
-}
+# Apply optional SSH_PICKER_* settings; unset or empty values use defaults.
+_SSHP_EDITOR="${SSH_PICKER_EDITOR:-vim}"
+_SSHP_CONFIG_DIR="${SSH_PICKER_CONFIG_DIR:-$HOME/.ssh/config.d}"
+[[ -d $_SSHP_CONFIG_DIR ]] || _SSHP_CONFIG_DIR="$HOME/.ssh/config.d"
+_SSHP_METADATA_FORMATTER="${SSH_PICKER_METADATA_FORMATTER:-jq -C .}"
+_SSHP_ACTIVATION="${SSH_PICKER_ACTIVATION_KEY:-ctrl-o}"
+_SSHP_EDIT_COMMAND="${SSH_PICKER_EDIT_COMMAND:-tab}"
+_SSHP_EDIT_CONFIG="${SSH_PICKER_EDIT_CONFIG:-ctrl-e}"
+_SSHP_SPLIT_SIDE_BY_SIDE="${SSH_PICKER_SPLIT_SIDE_BY_SIDE:-ctrl-s}"
+_SSHP_SPLIT_BELOW="${SSH_PICKER_SPLIT_BELOW:-ctrl-x}"
+_SSHP_COPY_HOSTNAME="${SSH_PICKER_COPY_HOSTNAME:-ctrl-y}"
+_SSHP_SSH_G_FIELDS="${SSH_PICKER_SSH_G_FIELDS:-hostname user port proxyjump}"
+_SSHP_SSH_G_FIELDS=${_SSHP_SSH_G_FIELDS//,/ }
 
 # Parse selected SSH config files into tab-delimited fzf rows. 
 # Fields: 1 host, 2 hostname (display), 3 tags, 4 metadata,
@@ -251,7 +113,6 @@ _sshp_list_hosts() {
 
 # Only interactive shells install the widget and key bindings.
 [[ -o interactive ]] || return 0
-_sshp_load_config
 
 # Open "ssh <host>" in a new split pane. $1 = v (side by side) or h (below), $2 = host
 _sshp_split() {
@@ -261,7 +122,7 @@ _sshp_split() {
   if [[ -n $TMUX ]]; then
     tmux split-window $flag "$cmd"
   else
-    print -u2 "ssh-picker: splitting requires tmux"
+    print -u2 -r -- "ssh-picker: splitting requires tmux"
   fi
 }
 

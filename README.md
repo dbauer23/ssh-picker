@@ -73,9 +73,9 @@ SSH_PICKER_COPY_HOSTNAME=ctrl-y
 SSH_PICKER_SSH_G_FIELDS="hostname user port proxyjump"
 ```
 
-Unset or empty values use the defaults. Re-source the script after changing settings. `SSH_PICKER_EDITOR` is a single executable name or path, invoked as `<editor> +<line> <file>`. `SSH_PICKER_CONFIG_DIR` is the directory scanned for additional host config files in addition to `~/.ssh/config`; it is used only if it is an existing directory, otherwise the default is kept. `SSH_PICKER_METADATA_FORMATTER` is a shell command run for each preview with the raw metadata on stdin; its output replaces the metadata display, and a nonzero exit falls back to the raw metadata. Empty or whitespace-only values keep the default `jq -C .`. `SSH_PICKER_SSH_G_FIELDS` is a comma- or space-separated list of lowercase `ssh -G` keys to show in the preview; invalid fields warn and use the default list.
+Unset or empty values use the defaults. Re-source the script after changing settings. `SSH_PICKER_EDITOR` is a single executable name or path, invoked as `<editor> +<line> <file>`. `SSH_PICKER_CONFIG_DIR` is the directory scanned for additional host config files in addition to `~/.ssh/config`; it is used only if it is an existing directory, otherwise the default is kept. `SSH_PICKER_METADATA_FORMATTER` is a shell command run for each preview with the raw metadata on stdin; its output replaces the metadata display, and a nonzero exit falls back to the raw metadata. Empty values keep the default `jq -C .`. `SSH_PICKER_SSH_G_FIELDS` is a comma- or space-separated list of `ssh -G` keys to show in the preview; commas are replaced with spaces.
 
-Bindings accept lowercase `ctrl-a` through `ctrl-z`, and actions also accept `tab`. Invalid or reserved keys warn and use the default; duplicate action keys warn and reset all action bindings to defaults. Enter and Esc are fixed.
+Bindings are used as configured without reserved-key or duplicate-key validation. Enter and Esc are fixed.
 
 ## Usage
 
