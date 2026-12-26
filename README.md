@@ -2,6 +2,8 @@
 
 A small interactive SSH host picker for Zsh and Bash, powered by fzf. It lists hosts from your SSH config, shows tags and metadata plus an `ssh -G` preview, and can connect, edit the command, edit the host config, open a split, or copy the hostname.
 
+![SSH Host Picker showing the host list and preview](assets/image.png)
+
 ## Requirements
 
 - Interactive Zsh, or Bash 4.0 or newer. macOS ships Bash 3.2; use Zsh or install a newer Bash.
