@@ -101,11 +101,11 @@ This layout also works when a script generates the SSH config, such as syncing h
 # tags: production database
 # meta: {"owner":"platform","environment":"production"}
 Host = example
-  HostName = "192.0.2.10" # inline comment
+  HostName = 192.0.2.10 # inline comment
   User admin
 ```
 
-Place `# tags:` and `# meta:` annotations before a `Host` declaration. Metadata may be JSON or plain text, and is formatted by `SSH_PICKER_METADATA_FORMATTER` in the preview. Keywords accept whitespace or an optional `=` separator (`HostName=value`, `HostName = value`). Values may be single- or double-quoted. `#` starts an inline comment after whitespace; a `#` inside a token or quoted value is preserved. Host patterns containing `*`, `?`, or `!` are skipped and do not contribute `HostName` or annotations. Tabs in `# tags:` and `# meta:` values are replaced with spaces so they cannot shift the picker's row fields. The preview shows metadata and the `ssh -G` fields selected by `SSH_PICKER_SSH_G_FIELDS`.
+Place `# tags:` and `# meta:` annotations before a `Host` declaration. Metadata may be JSON or plain text, and is formatted by `SSH_PICKER_METADATA_FORMATTER` in the preview. Keywords accept whitespace or an optional `=` separator (`HostName=value`, `HostName = value`). Values are whitespace-separated; quotes have no special meaning. `#` starts an inline comment after whitespace; a `#` inside a token is preserved. Host patterns containing `*`, `?`, or `!` are skipped and do not contribute `HostName` or annotations. Tabs in `# tags:` and `# meta:` values are replaced with spaces so they cannot shift the picker's row fields. The preview shows metadata and the `ssh -G` fields selected by `SSH_PICKER_SSH_G_FIELDS`.
 
 ## Splits and copying
 

@@ -24,41 +24,6 @@ _SSHP_SSH_G_FIELDS=${_SSHP_SSH_G_FIELDS//,/ }
 _sshp_list_hosts() {
   [[ $# -gt 0 ]] || return 0
   awk '
-    function sshp_parse_line(line, out,    n, len, pos, ch, tok, q) {
-      sub(/\r$/, "", line)
-      sub(/^[ \t]+/, "", line)
-      if (line == "" || substr(line, 1, 1) == "#") return 0
-      if (!match(line, /^[^ \t=]+/)) return 0
-      out[1] = substr(line, 1, RLENGTH)
-      line = substr(line, RLENGTH + 1)
-      sub(/^[ \t]*=?[ \t]*/, "", line)
-      n = 1
-      while (line != "") {
-        sub(/^[ \t]+/, "", line)
-        if (line == "" || substr(line, 1, 1) == "#") break
-        tok = ""
-        while (line != "" && substr(line, 1, 1) !~ /[ \t]/) {
-          ch = substr(line, 1, 1)
-          if (ch == "\"" || ch == "\047") {
-            q = ch
-            line = substr(line, 2)
-            while (line != "" && substr(line, 1, 1) != q) {
-              tok = tok substr(line, 1, 1)
-              line = substr(line, 2)
-            }
-            if (line != "") line = substr(line, 2)
-          } else {
-            tok = tok ch
-            line = substr(line, 2)
-          }
-        }
-        if (tok != "") {
-          n++
-          out[n] = tok
-        }
-      }
-      return n
-    }
     {
       if (FNR == 1) { n = 0; t = ""; m = "" }
       low = tolower($0)
@@ -68,13 +33,16 @@ _sshp_list_hosts() {
       if (low ~ /^[ \t]*#[ \t]*meta:/) {
         m = $0; sub(/^[^:]*:[ \t]*/, "", m); gsub(/\t/, " ", m); next
       }
-      nf = sshp_parse_line($0, a)
-      if (nf < 1) next
-      kw = tolower(a[1])
+      sub(/\r$/, "")
+      sub(/^[ \t]+/, "")
+      if ($0 == "" || $0 ~ /^#/) next
+      sub(/[ \t]#.*$/, "")
+      if ($0 ~ /^[^ \t=]+[ \t]*=/) sub(/[ \t]*=[ \t]*/, " ")
+      kw = tolower($1)
       if (kw == "host") {
         n = 0
-        for (i = 2; i <= nf; i++) {
-          h = a[i]
+        for (i = 2; i <= NF; i++) {
+          h = $i
           if (h == "" || h ~ /[*?!]/) continue
           cur[++n] = h
           if (!(h in seen)) {
@@ -91,11 +59,11 @@ _sshp_list_hosts() {
       } else if (kw == "match") {
         n = 0; t = ""; m = ""
       } else if (kw == "hostname") {
-        if (nf >= 2) {
+        if (NF >= 2) {
           for (j = 1; j <= n; j++) {
             h = cur[j]
             if (!haveip[h]) {
-              ip[h] = a[2]
+              ip[h] = $2
               haveip[h] = 1
             }
           }
@@ -103,8 +71,6 @@ _sshp_list_hosts() {
       }
     }
     END {
-      # Fields: 1 host, 2 hostname (display), 3 tags, 4 metadata,
-      # 5 configured HostName (copy), 6 line:file (edit-config).
       for (h in seen)
         printf "%-30s\t\033[90m%-16s\033[0m\t\033[36m%s\033[0m\t%s\t%s\t%s\n", h, ip[h], tags[h], meta[h], ip[h], loc[h]
     }
