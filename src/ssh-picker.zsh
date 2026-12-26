@@ -201,10 +201,10 @@ _sshp_list_hosts() {
       if (FNR == 1) { n = 0; t = ""; m = "" }
       low = tolower($0)
       if (low ~ /^[ \t]*#[ \t]*tags:/) {
-        t = $0; sub(/^[^:]*:[ \t]*/, "", t); next
+        t = $0; sub(/^[^:]*:[ \t]*/, "", t); gsub(/\t/, " ", t); next
       }
       if (low ~ /^[ \t]*#[ \t]*meta:/) {
-        m = $0; sub(/^[^:]*:[ \t]*/, "", m); next
+        m = $0; sub(/^[^:]*:[ \t]*/, "", m); gsub(/\t/, " ", m); next
       }
       nf = sshp_parse_line($0, a)
       if (nf < 1) next
