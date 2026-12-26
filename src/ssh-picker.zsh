@@ -34,6 +34,7 @@ _sshp_valid_action_key() {
 
 _sshp_reset_config_defaults() {
   _SSHP_EDITOR='vim'
+  _SSHP_CONFIG_DIR="$HOME/.ssh/config.d"
   _SSHP_ACTIVATION='ctrl-o'
   _SSHP_EDIT_COMMAND='tab'
   _SSHP_EDIT_CONFIG='ctrl-e'
@@ -107,7 +108,7 @@ _sshp_load_ssh_g_fields() {
 
 # Load settings from optional SSH_PICKER_* variables set by the user's dotfiles.
 _sshp_load_config() {
-  local editor
+  local editor config_dir
 
   _sshp_reset_config_defaults
 
@@ -122,6 +123,11 @@ _sshp_load_config() {
         fi
         ;;
     esac
+  fi
+
+  config_dir=${SSH_PICKER_CONFIG_DIR-}
+  if [[ -d $config_dir ]]; then
+    _SSHP_CONFIG_DIR=$config_dir
   fi
 
   _sshp_load_ssh_g_fields
@@ -141,6 +147,97 @@ _sshp_load_config() {
     _SSHP_SPLIT_BELOW='ctrl-x'
     _SSHP_COPY_HOSTNAME='ctrl-y'
   fi
+}
+
+# Parse selected SSH config files into tab-delimited fzf rows. Field 6 is
+# line:file so edit-config uses the same parse as display.
+# Thanks to opencode for the awk parser :). 
+_sshp_list_hosts() {
+  [[ $# -gt 0 ]] || return 0
+  awk '
+    function sshp_parse_line(line, out,    n, len, pos, ch, tok, q) {
+      sub(/\r$/, "", line)
+      sub(/^[ \t]+/, "", line)
+      if (line == "" || substr(line, 1, 1) == "#") return 0
+      if (!match(line, /^[^ \t=]+/)) return 0
+      out[1] = substr(line, 1, RLENGTH)
+      line = substr(line, RLENGTH + 1)
+      sub(/^[ \t]*=?[ \t]*/, "", line)
+      n = 1
+      while (line != "") {
+        sub(/^[ \t]+/, "", line)
+        if (line == "" || substr(line, 1, 1) == "#") break
+        tok = ""
+        while (line != "" && substr(line, 1, 1) !~ /[ \t]/) {
+          ch = substr(line, 1, 1)
+          if (ch == "\"" || ch == "\047") {
+            q = ch
+            line = substr(line, 2)
+            while (line != "" && substr(line, 1, 1) != q) {
+              tok = tok substr(line, 1, 1)
+              line = substr(line, 2)
+            }
+            if (line != "") line = substr(line, 2)
+          } else {
+            tok = tok ch
+            line = substr(line, 2)
+          }
+        }
+        if (tok != "") {
+          n++
+          out[n] = tok
+        }
+      }
+      return n
+    }
+    {
+      if (FNR == 1) { n = 0; t = ""; m = "" }
+      low = tolower($0)
+      if (low ~ /^[ \t]*#[ \t]*tags:/) {
+        t = $0; sub(/^[^:]*:[ \t]*/, "", t); next
+      }
+      if (low ~ /^[ \t]*#[ \t]*meta:/) {
+        m = $0; sub(/^[^:]*:[ \t]*/, "", m); next
+      }
+      nf = sshp_parse_line($0, a)
+      if (nf < 1) next
+      kw = tolower(a[1])
+      if (kw == "host") {
+        n = 0
+        for (i = 2; i <= nf; i++) {
+          h = a[i]
+          if (h == "" || h ~ /[*?!]/) continue
+          cur[++n] = h
+          if (!(h in seen)) {
+            seen[h] = 1
+            ip[h] = ""
+            haveip[h] = 0
+            tags[h] = t
+            meta[h] = m
+            loc[h] = FNR ":" FILENAME
+          }
+        }
+        t = ""
+        m = ""
+      } else if (kw == "match") {
+        n = 0; t = ""; m = ""
+      } else if (kw == "hostname") {
+        if (nf >= 2) {
+          for (j = 1; j <= n; j++) {
+            h = cur[j]
+            if (!haveip[h]) {
+              ip[h] = a[2]
+              haveip[h] = 1
+            }
+          }
+        }
+      }
+    }
+    END {
+      for (h in seen)
+        printf "%-30s\t\033[90m%-16s\033[0m\t\033[36m%s\033[0m\t%s\t%s\t%s\n", h, ip[h], tags[h], meta[h], ip[h], loc[h]
+    }
+  ' "$@"
 }
 
 # Only interactive shells install the widget and key bindings.
@@ -165,11 +262,11 @@ _sshp_zle_key() {
 }
 
 fzf-ssh-widget() {
-  local out key line host f editor expect bind_copy header ssh_g_pattern preview
+  local out key line rest display_host host loc f i editor expect bind_copy header ssh_g_pattern preview
   local -a files=()
 
   # Collect existing SSH config files; exit cleanly if none exist
-  for f in ~/.ssh/config ~/.ssh/config.d/*(N); do
+  for f in ~/.ssh/config "$_SSHP_CONFIG_DIR"/*(N); do
     [[ -f $f && ${f:t} != .* ]] && files+=("$f")
   done
   [[ ${#files[@]} -gt 0 ]] || { zle reset-prompt; return 0; }
@@ -198,27 +295,7 @@ fzf-ssh-widget() {
   '
   preview=${preview/__SSHP_FIELDS__/$ssh_g_pattern}
 
-  out=$(awk '
-      FNR==1                  { n=0; t=""; m="" }
-      tolower($0) ~ /^[ \t]*#[ \t]*tags:/ {
-        t = $0; sub(/^[^:]*:[ \t]*/, "", t); next
-      }
-      tolower($0) ~ /^[ \t]*#[ \t]*meta:/ {
-        m = $0; sub(/^[^:]*:[ \t]*/, "", m); next
-      }
-      tolower($1)=="host" {
-        n=0
-        for (i=2; i<=NF; i++)
-          if ($i !~ /[*?!]/) {
-            cur[++n]=$i; ip[$i]=""; tags[$i]=t; meta[$i]=m
-          }
-        t=""; m=""
-      }
-      tolower($1)=="match"    { n=0; t=""; m="" }
-      tolower($1)=="hostname" { for (j=1; j<=n; j++) ip[cur[j]]=$2 }
-
-      END { for (h in ip) printf "%-30s\t\033[90m%-16s\033[0m\t\033[36m%s\033[0m\t%s\t%s\n", h, ip[h], tags[h], meta[h], ip[h] }
-    ' "${files[@]}" \
+  out=$(_sshp_list_hosts "${files[@]}" \
     | sort \
     | fzf --ansi --height=40% --reverse --border --prompt='ssh > ' \
           --delimiter='\t' --with-nth=1..3 \
@@ -231,14 +308,20 @@ fzf-ssh-widget() {
 
   key=${out%%$'\n'*}
   line=${out#*$'\n'}
-  host=${line%%[[:space:]]*}
-  [[ -z $out || -z $host || $line == $out ]] && return
+  [[ -z $out || $line == $out ]] && return
+
+  display_host=${line%%$'\t'*}
+  while [[ $display_host == *[[:space:]] ]]; do display_host=${display_host%?}; done
+  while [[ $display_host == [[:space:]]* ]]; do display_host=${display_host#?}; done
+  host=$display_host
+  rest=$line
+  for i in 1 2 3 4 5; do rest=${rest#*$'\t'}; done
+  loc=${rest%%$'\t'*}
+  [[ -n $host ]] || return
 
   if [[ $key == "$_SSHP_EDIT_COMMAND" ]]; then
     BUFFER="ssh ${(q)host} "; CURSOR=${#BUFFER}
   elif [[ $key == "$_SSHP_EDIT_CONFIG" ]]; then
-    local loc
-    loc=$(awk -v h="$host" 'tolower($1)=="host"{for(i=2;i<=NF;i++) if($i==h){print FNR ":" FILENAME; exit}}' "${files[@]}")
     [[ -n $loc ]] || loc="1:$HOME/.ssh/config"
     editor=$_SSHP_EDITOR
     BUFFER="${(q)editor} +${loc%%:*} ${(q)${loc#*:}}"; zle accept-line
