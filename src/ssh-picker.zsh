@@ -149,8 +149,9 @@ _sshp_load_config() {
   fi
 }
 
-# Parse selected SSH config files into tab-delimited fzf rows. Field 6 is
-# line:file so edit-config uses the same parse as display.
+# Parse selected SSH config files into tab-delimited fzf rows. 
+# Fields: 1 host, 2 hostname (display), 3 tags, 4 metadata,
+# 5 configured HostName (copy), 6 line:file (edit-config).
 # Thanks to opencode for the awk parser :). 
 _sshp_list_hosts() {
   [[ $# -gt 0 ]] || return 0
@@ -234,6 +235,8 @@ _sshp_list_hosts() {
       }
     }
     END {
+      # Fields: 1 host, 2 hostname (display), 3 tags, 4 metadata,
+      # 5 configured HostName (copy), 6 line:file (edit-config).
       for (h in seen)
         printf "%-30s\t\033[90m%-16s\033[0m\t\033[36m%s\033[0m\t%s\t%s\t%s\n", h, ip[h], tags[h], meta[h], ip[h], loc[h]
     }
