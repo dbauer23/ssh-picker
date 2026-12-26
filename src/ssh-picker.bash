@@ -35,6 +35,7 @@ _sshp_valid_action_key() {
 _sshp_reset_config_defaults() {
   _SSHP_EDITOR='vim'
   _SSHP_CONFIG_DIR="$HOME/.ssh/config.d"
+  _SSHP_METADATA_FORMATTER='jq -C .'
   _SSHP_ACTIVATION='ctrl-o'
   _SSHP_EDIT_COMMAND='tab'
   _SSHP_EDIT_CONFIG='ctrl-e'
@@ -114,7 +115,7 @@ _sshp_load_ssh_g_fields() {
 
 # Load settings from optional SSH_PICKER_* variables set by the user's dotfiles.
 _sshp_load_config() {
-  local editor config_dir
+  local editor config_dir formatter
 
   _sshp_reset_config_defaults
 
@@ -134,6 +135,11 @@ _sshp_load_config() {
   config_dir=${SSH_PICKER_CONFIG_DIR-}
   if [[ -d $config_dir ]]; then
     _SSHP_CONFIG_DIR=$config_dir
+  fi
+
+  formatter=${SSH_PICKER_METADATA_FORMATTER-}
+  if [[ $formatter == *[![:space:]]* ]]; then
+    _SSHP_METADATA_FORMATTER=$formatter
   fi
 
   _sshp_load_ssh_g_fields
@@ -252,7 +258,7 @@ _sshp_list_hosts() {
 _sshp_load_config
 
 fzf_ssh_widget() {
-  local out key line rest display_host host qhost f i expect bind_copy header loc qfile qeditor ssh_g_pattern preview
+  local out key line rest display_host host qhost f i expect bind_copy header loc qfile qeditor ssh_g_pattern preview SSHP_META_CMD
   local -a files=()
 
   # Collect existing SSH config files before changing the current command line
@@ -275,13 +281,15 @@ fzf_ssh_widget() {
       m={4}
       if [ -n "$m" ]; then
         printf "%s\n" "--- Meta ---"
-        printf "%s" "$m" | jq -C . 2>/dev/null || printf "%s\n" "$m"
+        printf "%s" "$m" | sh -c "$SSHP_META_CMD" 2>/dev/null || printf "%s\n" "$m"
         printf "\n"
       fi
       printf "%s\n" "--- SSH ---"
       ssh -G "$h" 2>/dev/null | grep -iE "^(__SSHP_FIELDS__) "
   '
   preview=${preview/__SSHP_FIELDS__/$ssh_g_pattern}
+  SSHP_META_CMD=$_SSHP_METADATA_FORMATTER
+  export SSHP_META_CMD
 
   out=$(_sshp_list_hosts "${files[@]}" \
     | sort \
@@ -292,6 +300,7 @@ fzf_ssh_widget() {
           --bind="$bind_copy" \
           --preview "$preview" \
           --preview-window='right:45%,<54(down:40%)')
+  unset SSHP_META_CMD
 
   # Esc pressed: nothing selected
   [[ -n $out ]] || return 0
