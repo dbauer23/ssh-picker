@@ -9,7 +9,7 @@ _sshp_warn() {
 
 _sshp_valid_activation_key() {
   case $1 in
-    ctrl-[a-z]) ;;
+    ctrl-[abcdefghijklmnopqrstuvwxyz]) ;;
     *) return 1 ;;
   esac
   case $1 in
@@ -22,7 +22,7 @@ _sshp_valid_activation_key() {
 _sshp_valid_action_key() {
   case $1 in
     tab) return 0 ;;
-    ctrl-[a-z]) ;;
+    ctrl-[abcdefghijklmnopqrstuvwxyz]) ;;
     *) return 1 ;;
   esac
   case $1 in
